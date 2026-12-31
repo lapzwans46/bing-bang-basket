@@ -1,0 +1,11 @@
+{
+  "name": "Bing Bang Basket",
+  "short_name": "Bing Bang",
+  "description": "Build a crazy machine and get the ball in the basket.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#6AD1E3",
+  "theme_color": "#337179",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

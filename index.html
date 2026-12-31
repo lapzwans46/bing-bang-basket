@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bing Bang Basket</title>
+<meta name="description" content="Build a crazy machine and get the ball in the basket.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#337179">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bing Bang">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Bing Bang Basket">
+<meta property="og:description" content="Build a crazy machine and get the ball in the basket.">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  @font-face { font-family: "Josefin Sans"; src: url("JosefinSans.ttf"); font-weight: 100 700; font-display: swap; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #1D4248; }
+  body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; font-family: "Josefin Sans", "Century Gothic", sans-serif; color: #1D4248; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  .rand { position: absolute; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .laag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: #6AD1E3; transition: opacity .4s; text-align: center; padding: 0 24px; }
+  .laag.weg { opacity: 0; pointer-events: none; }
+  .laag img { width: min(26vh, 170px); height: auto; }
+  h1 { font-size: clamp(26px, 9vh, 58px); font-weight: 700; letter-spacing: .06em; margin: .35em 0 .5em; text-transform: uppercase; }
+  .goot { width: min(420px, 70vw); height: 16px; border-radius: 8px; background: rgba(29, 66, 72, .22); overflow: hidden; }
+  .vulling { width: 0; height: 100%; border-radius: 8px; background: #DE8C59; transition: width .2s; }
+  .regel { font-size: 18px; min-height: 1.4em; margin: .8em 0 0; }
+  button { display: none; font: 700 26px "Josefin Sans", "Century Gothic", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #17363B; background: #DE8C59; border: 0; border-radius: 18px; padding: 20px 64px 16px; box-shadow: 0 5px 0 #A35F31; cursor: pointer; }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #A35F31; }
+  .draai { display: none; z-index: 5; }
+  .draai svg { width: 110px; height: 110px; }
+  @media (orientation: portrait) and (pointer: coarse) and (max-width: 560px) { .draai { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div class="rand" id="rand"></div>
+<div class="laag" id="laden">
+  <img src="icon.png" alt="">
+  <h1>Bing Bang Basket</h1>
+  <div class="goot" id="goot"><div class="vulling" id="vulling"></div></div>
+  <button id="speel">Play</button>
+  <p class="regel" id="regel">Loading</p>
+</div>
+<div class="laag draai">
+  <svg viewBox="0 0 100 100" fill="none" stroke="#1D4248" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="34" width="76" height="44" rx="8" fill="#DDD8CD"/><path d="M30 20 A34 34 0 0 1 70 20 M70 20 L70 8 M70 20 L58 20"/></svg>
+  <h1>Turn your phone</h1>
+  <p class="regel">The machine needs a wide workshop.</p>
+</div>
+<script>
+(function () {
+  var doos = document.getElementById('unity-canvas'), laden = document.getElementById('laden'), vulling = document.getElementById('vulling'), regel = document.getElementById('regel'), speel = document.getElementById('speel'), goot = document.getElementById('goot');
+  var vinger = matchMedia('(pointer: coarse)').matches, android = /Android/i.test(navigator.userAgent), spel = null, begonnen = false;
+
+  function stop(tekst, opnieuw) {
+    goot.style.display = 'none'; speel.style.display = opnieuw ? 'block' : 'none'; laden.classList.remove('weg'); regel.textContent = tekst;
+    if (opnieuw) { speel.textContent = 'Try again'; speel.onclick = function () { location.reload(); }; }
+  }
+  function mis(e) { console.error(e); stop('Something went wrong. Your progress is safe.', true); }
+  function stand(deel) { vulling.style.width = Math.round(Math.min(1, deel) * 100) + '%'; }
+
+  // Firefox op Android met een PowerVR-chip leest in de grote tekenroutine alle plaatjes als zwart (27 december 2026).
+  // Trap 1 haalt daar de lichtlagen en de schaduw uit, trap 2 tekent met één eenvoudige lamp. Beide gaven op dat toestel wel kleur.
+  // Het spel kijkt zelf of het beginscherm zwart is en gaat dan een trap verder. ?verf=0, 1 of 2 kiest een trap, ?zwart bootst de fout na.
+  var vraag = new URLSearchParams(location.search), verf = { trap: android && /Firefox/i.test(navigator.userAgent) ? 1 : 0, raak: 0, donker: -1 };
+  try { verf.trap = Math.max(verf.trap, Number(localStorage.getItem('bing-bang-verf')) || 0); } catch (e) { }
+  if (vraag.has('verf')) verf.trap = Number(vraag.get('verf')) || 0;
+  window.bbbVerf = verf;
+  if (verf.trap > 0 || vraag.has('zwart')) {
+    var bron = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function (sh, t) {
+      if (/texture\(_BaseMap, vs_TEXCOORD0\.xy/.test(t) && t.includes('SV_Target0.w =') && t.includes('_Metallic') && t.includes('vs_TEXCOORD2')) {
+        verf.raak++;
+        if (verf.trap === 1) t = t.replace(/= int\(uint\([^;\n]*(?:unity_RenderingLayer)[^;\n]*;/g, '= 1;').replace(/0\.0<_MainLightShadowParams\.y/g, 'false').replace(/= int\(_AdditionalShadowParams\[[^\]]*\]\.w\);/g, '= -1;');
+        if (verf.trap >= 2) t = t.replace(/void main\(\)\s*\{/, 'void main()\n{\n vec3 vlak = normalize(vs_TEXCOORD2.xyz); SV_Target0 = vec4(texture(_BaseMap, vs_TEXCOORD0.xy).xyz * _BaseColor.xyz * (vec3(0.36, 0.38, 0.42) + 0.12 * vlak.y + vec3(0.85, 0.78, 0.66) * max(0.0, dot(vlak, normalize(vec3(-0.4, 0.6, -0.7))))), 1.0); return;');
+        if (vraag.has('zwart') && verf.trap < (Number(vraag.get('zwart')) || 1)) t = t.replace(/texture\(_BaseMap, vs_TEXCOORD0\.xy[^)]*\)/g, 'vec4(0.0, 0.0, 0.0, 1.0)');
+      }
+      return bron.call(this, sh, t);
+    };
+  }
+  // Welk deel van het beginscherm, boven de knoppen, is helemaal zwart?
+  // Lezen kan alleen in hetzelfde beeldje als waarin Unity tekent. Zijn de knoppen ook zwart, dan was dit het verkeerde moment.
+  function donker(klaar, keer) {
+    keer = keer || 0;
+    setTimeout(function () { requestAnimationFrame(function () {
+      var g = doos.getContext('webgl2'), b = g.drawingBufferWidth, h = g.drawingBufferHeight, y0 = Math.round(h * 0.3), rij = new Uint8Array(b * 4), n = 0, z = 0;
+      var oud = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pak = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING);
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+      for (var r = 0; r < 24; r++) {
+        g.readPixels(0, y0 + Math.floor((h - y0 - 1) * r / 23), b, 1, g.RGBA, g.UNSIGNED_BYTE, rij);
+        for (var i = 0; i < b * 4; i += 16) { n++; if (Math.max(rij[i], rij[i + 1], rij[i + 2]) < 40) z++; }
+      }
+      var licht = 0;
+      g.readPixels(0, Math.floor(h * 0.12), b, 1, g.RGBA, g.UNSIGNED_BYTE, rij);
+      for (var j = 0; j < b * 4; j += 4) if (rij[j] > 120) licht++;
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, oud); g.bindBuffer(g.PIXEL_PACK_BUFFER, pak);
+      if (licht < b * 0.05) { if (keer < 40) donker(klaar, keer + 1); else klaar(-1); } else klaar(z / n);
+    }); }, 5 * (keer % 4));
+  }
+
+  // Welke plaatjes kan dit toestel zelf uitpakken?
+  var proef = document.createElement('canvas').getContext('webgl2');
+  if (!proef || !window.WebAssembly || !window.DecompressionStream) { stop('This browser is too old for the game. Please update it, or try another one.'); return; }
+  var astc = !!proef.getExtension('WEBGL_compressed_texture_astc') || /[?&]astc/.test(location.search);  // ?astc: het telefoonpakket op een pc bekijken
+  var kwijt = proef.getExtension('WEBGL_lose_context'); if (kwijt) kwijt.loseContext();
+
+  // Unity laat het spel in Chrome soms wachten met een nieuwe techniek (JSPI), maar die gaat mis bij aanrakingen: elke tik gaf een foutmelding.
+  // Zonder die techniek gebruikt Unity zijn gewone manier, dezelfde als in Safari.
+  try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) { }
+
+  // Unity vraagt bij het starten uit zichzelf welke camera's en microfoons er zijn. Dit spel gebruikt ze niet, dus voor Unity bestaan ze hier niet.
+  try { Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true }); } catch (e) { }
+
+  // GitHub Pages stuurt ingepakte bestanden gewoon door; wij pakken ze uit terwijl ze binnenkomen.
+  var binnen = 0, totaal = Number('9305134') + (astc ? Number('26783860') : Number('23771021'));
+  function haal(naam, soort, ingepakt) {
+    var deel = 0;
+    return fetch('Build/' + naam).then(function (r) {
+      if (!r.ok) throw new Error(naam + ' ' + r.status);
+      if (!ingepakt) return r.text().then(function (t) { return new Blob([t], { type: soort }); });
+      // GitHub geeft het ingepakte bestand door, maar itch.io laat de browser het al uitpakken. De eerste twee bytes verraden welke van de twee het is.
+      var lezer = r.body.getReader();
+      return lezer.read().then(function (eerst) {
+        if (eerst.done) throw new Error(naam + ' leeg');
+        var gz = eerst.value[0] === 31 && (eerst.value.length < 2 || eerst.value[1] === 139);
+        function tel(stuk) { var m = gz ? stuk.byteLength : stuk.byteLength * 0.55; deel += m; binnen += m; stand(Math.min(1, binnen / totaal) * 0.8); return stuk; }
+        var uit = new ReadableStream({
+          start: function (c) { c.enqueue(tel(eerst.value)); },
+          pull: function (c) { return lezer.read().then(function (x) { if (x.done) c.close(); else c.enqueue(tel(x.value)); }); },
+          cancel: function (e) { return lezer.cancel(e); }
+        });
+        return new Response(gz ? uit.pipeThrough(new DecompressionStream('gzip')) : uit, { headers: { 'Content-Type': soort } }).blob();
+      });
+    }).then(function (b) { return URL.createObjectURL(b); }, function (e) { binnen -= deel; throw e; });
+  }
+  // Valt de verbinding even weg, dan nog een paar keer proberen.
+  function volhoud(naam, soort, ingepakt, keer) {
+    return haal(naam, soort, ingepakt).then(function (u) { regel.textContent = 'Loading'; return u; }, function (e) {
+      if (keer >= 5) throw e;
+      regel.textContent = 'The connection dropped. Trying again';
+      return new Promise(function (klaar) { setTimeout(klaar, 700 * Math.pow(2, keer)); }).then(function () { return volhoud(naam, soort, ingepakt, keer + 1); });
+    });
+  }
+  function script(url) { return new Promise(function (goed, fout) { var s = document.createElement('script'); s.src = url; s.onload = goed; s.onerror = function () { fout(new Error(url)); }; document.head.appendChild(s); }); }
+
+  function begin() {
+    if (begonnen) return; begonnen = true;
+    if (android && document.documentElement.requestFullscreen)
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(function () { return screen.orientation.lock('landscape'); }).catch(function () { });
+    wakker(); laden.classList.add('weg'); doos.focus();
+  }
+  function wakker() { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () { }); }
+
+  // Het spel roept dit als het eerste beeld klaar is.
+  // De overgang naar het beginscherm schuift eerst nog weg; twee metingen moeten daarna hetzelfde zeggen.
+  function meet(klaar, vorige, keer) {
+    donker(function (deel) {
+      if (keer < 12 && (vorige === null || Math.abs(deel - vorige) > 0.05)) setTimeout(function () { meet(klaar, deel, keer + 1); }, 300); else klaar(deel);
+    });
+  }
+  window.bbbKlaar = function () {
+    if (!vinger && !vraag.has('zwart')) { toon(); return; }
+    setTimeout(function () { meet(function (deel) {
+      verf.donker = deel; console.log('Beeld trap ' + verf.trap + ', aangepast ' + verf.raak + ', donker ' + Math.round(deel * 100) + '%');
+      if (deel > 0.5 && verf.trap < 2) {
+        try { localStorage.setItem('bing-bang-verf', verf.trap + 1); if (Number(localStorage.getItem('bing-bang-verf')) === verf.trap + 1 && !vraag.has('verf')) { regel.textContent = 'Adjusting the picture'; location.reload(); return; } } catch (e) { }
+      }
+      toon();
+    }, null, 0); }, 1000);
+  };
+  function toon() {
+    stand(1); goot.style.display = 'none';
+    if (vinger) { regel.textContent = ''; speel.style.display = 'block'; speel.onclick = begin; } else begin();
+    // In de testversie staat onderin hoe het beeld gemaakt wordt; handig als een telefoon iets geks laat zien.
+    if (vraag.has('testversie')) { var t = document.createElement('div'); t.style.cssText = 'position:absolute;left:8px;bottom:3px;font-size:11px;color:#DDD8CD;opacity:.8;pointer-events:none'; t.textContent = 'Picture ' + verf.trap + ' / ' + verf.raak + ' / ' + Math.round(verf.donker * 100) + '%'; document.body.insertBefore(t, laden); }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (spel) spel.SendMessage('Spel', 'VanPagina'); } else if (begonnen) wakker();
+  });
+  doos.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+  Promise.all([volhoud('b939be6d827654d23c983e7fd6f14de9.wasm.gz', 'application/wasm', true, 0), volhoud(astc ? '839237fc210d6f3c1307c9d81777cb85.data.gz' : '006f6beeaace558a48698437c64fa9c9.data.gz', 'application/octet-stream', true, 0), volhoud('aaf79df91203366e4460bf45f3061724.framework.js', 'text/javascript', false, 0), volhoud('92f09a90e2dd32625d6b50edfb3eb909.loader.js', 'text/javascript', false, 0)]).then(function (u) {
+    regel.textContent = 'Building the workshop';
+    return script(u[3]).then(function () { return u; });
+  }).then(function (u) {
+    return createUnityInstance(doos, {
+      arguments: [], codeUrl: u[0], dataUrl: u[1], frameworkUrl: u[2], streamingAssetsUrl: 'StreamingAssets',
+      companyName: 'Bing Bang Basket', productName: 'Bing Bang Basket', productVersion: "0.1",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      showBanner: function (tekst, soort) { if (soort === 'error') mis(tekst); else console.log(tekst); }
+    }, function (deel) { stand(0.8 + deel * 0.15); }).then(function (s) { spel = window.spel = s; u.forEach(function (x) { if (x) URL.revokeObjectURL(x); }); });
+  }).catch(mis);
+})();
+</script>
+</body>
+</html>
